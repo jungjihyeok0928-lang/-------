@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>야간 병동 — Night Ward</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Noto+Sans+KR:wght@400;500;700&display=swap');
+:root{color-scheme:dark;--paper:#e7e1d4;--muted:#a9aaa5;--red:#bd4343}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:#080b0c;color:var(--paper);font-family:'Noto Sans KR',sans-serif;overflow:hidden}
+body{display:grid;place-items:center}
+#game{position:relative;width:min(100vw,1440px);height:min(100vh,900px);min-height:440px;background:#101516;overflow:hidden;isolation:isolate;box-shadow:0 0 90px #000}
+canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
+#vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 35%,rgba(0,0,0,.62) 100%);z-index:2;transition:background .3s}
+#vignette.hidden-view{background:radial-gradient(circle at center,transparent 0,rgba(0,0,0,.93) 115px,rgba(0,0,0,.99) 150px)}
+#vignette.chase{background:radial-gradient(ellipse at center,transparent 20%,rgba(90,0,0,.24) 70%,rgba(0,0,0,.77) 100%)}
+#hud{position:absolute;inset:0;z-index:3;pointer-events:none}
+.topbar{position:absolute;top:22px;left:26px;right:26px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.brand{font-family:'Gowun Batang',serif;font-size:18px;letter-spacing:.13em;text-shadow:0 2px 8px #000}
+.objective{margin-top:7px;color:#c6c5bd;font-size:12px;letter-spacing:.04em}
+.counter{padding:10px 14px;border:1px solid #ffffff32;background:#0b0d0dc9;font-size:12px;letter-spacing:.08em}
+.counter b{color:#e2c87e;font-weight:500}
+#status{position:absolute;left:50%;top:19%;transform:translateX(-50%);padding:9px 16px;background:#090c0cbb;color:#f0e9d8;font-size:13px;letter-spacing:.06em;opacity:0;transition:opacity .2s;text-align:center;white-space:nowrap}
+#status.show{opacity:1}
+#prompt{position:absolute;bottom:30px;left:50%;transform:translateX(-50%);padding:10px 16px;border:1px solid #ffffff35;background:#080a0ad9;font-size:13px;white-space:nowrap;opacity:0;transition:opacity .15s}
+#prompt.show{opacity:1}
+kbd{display:inline-block;padding:2px 6px;margin-right:5px;border:1px solid #ffffff55;background:#ffffff12;color:white;font:inherit;font-size:11px}
+#sound{position:absolute;right:26px;bottom:22px;color:#b5b4ac;font-size:10px;letter-spacing:.12em}
+#overlay{position:absolute;inset:0;display:grid;place-items:center;z-index:5;background:radial-gradient(ellipse at 50% 45%,#202322d9,#050707f5 76%);transition:opacity .6s}
+#overlay.gone{opacity:0;pointer-events:none}
+.panel{width:min(560px,calc(100% - 36px));padding:36px 40px;text-align:center;border:1px solid #e8dfc21f;background:#0c0e0ec9;box-shadow:0 20px 100px #0009}
+.eyebrow{font-size:10px;color:#b99c68;letter-spacing:.28em}
+h1{font-family:'Gowun Batang',serif;font-weight:400;font-size:clamp(34px,6vw,58px);letter-spacing:.1em;margin:12px 0 5px}
+.subtitle{font-family:'Gowun Batang',serif;font-size:13px;letter-spacing:.2em;color:#a6a69e}
+.story{max-width:390px;margin:27px auto 23px;color:#c0c0b9;line-height:2;font-family:'Gowun Batang',serif;font-size:14px}
+.controls{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin:20px auto;color:#aeadab;font-size:11px}
+.controls span{padding:6px 9px;border:1px solid #ffffff1e}
+button{margin-top:12px;padding:12px 32px;border:1px solid #bba97e;background:#b49b69;color:#10100d;font-family:inherit;font-size:13px;letter-spacing:.1em;cursor:pointer;transition:background .2s}
+button:hover{background:#d2bd8c}
+.fine{margin-top:15px;color:#747671;font-size:10px}
+#jumpscare{position:absolute;inset:0;z-index:6;display:grid;place-items:center;background:#080000;opacity:0;pointer-events:none;transition:opacity .15s}
+#jumpscare.active{opacity:1;pointer-events:auto}
+#face{width:min(55vw,420px);height:min(55vw,420px);position:relative;filter:drop-shadow(0 0 35px #ae0000);animation:loom .24s infinite alternate}
+#face:before{content:"";position:absolute;inset:5%;border-radius:48% 48% 45% 45%;background:radial-gradient(ellipse at 50% 42%,#eee9df 0 31%,#bdb7aa 53%,#282322 76%,#090505 78%);clip-path:polygon(15% 0,84% 0,100% 44%,85% 99%,50% 88%,13% 100%,0 48%)}
+.eye{position:absolute;top:35%;width:17%;height:15%;border-radius:50%;background:#070303;box-shadow:inset 0 0 18px #000;z-index:1}
+.eye:after{content:"";position:absolute;inset:30% 22%;background:#a90000;border-radius:50%;filter:blur(3px)}
+.eye.left{left:25%}.eye.right{right:25%}
+.mouth{position:absolute;z-index:1;left:37%;top:57%;width:27%;height:25%;background:repeating-linear-gradient(90deg,#090505 0 5px,#d2c8b9 6px 8px);clip-path:polygon(0 0,100% 0,84% 100%,65% 78%,49% 100%,30% 76%,12% 100%);filter:drop-shadow(0 0 7px #300)}
+.blood-mark{position:absolute;z-index:2;top:44%;left:29%;width:8%;height:28%;background:linear-gradient(180deg,#8d1110 0 48%,#4a0809 76%,transparent);clip-path:polygon(22% 0,100% 0,76% 75%,48% 100%,33% 64%,0 28%);filter:drop-shadow(0 0 4px #a00000)}
+.blood-mark.second{left:66%;top:48%;width:6%;height:20%;transform:rotate(9deg);opacity:.8}
+#caught-text{position:absolute;bottom:13%;font-family:'Gowun Batang',serif;color:#e8dfd3;font-size:clamp(17px,3vw,26px);letter-spacing:.14em;text-shadow:0 0 14px #b00000}
+#shake{position:absolute;inset:0;z-index:1;pointer-events:none}
+#game.shaking{animation:shake .12s infinite}
+@keyframes shake{0%{transform:translate(0,0)}25%{transform:translate(2px,-2px)}50%{transform:translate(-3px,1px)}75%{transform:translate(2px,2px)}100%{transform:translate(-1px,-2px)}}
+@keyframes loom{from{transform:scale(.91) rotate(-1deg)}to{transform:scale(1.08) rotate(1deg)}}
+@media(max-width:600px){.topbar{top:13px;left:14px;right:14px}.brand{font-size:14px}.objective{font-size:10px}.counter{padding:8px;font-size:10px}.panel{padding:28px 20px}.story{font-size:13px}.controls{gap:5px}#sound{right:14px;bottom:12px}}
+</style>
+</head>
+<body>
+<main id="game" aria-label="야간 병동 공포 게임">
+  <canvas id="screen"></canvas>
+  <div id="vignette"></div>
+  <div id="hud">
+    <div class="topbar"><div><div class="brand">야간 병동</div><div class="objective" id="objective">기록 3개를 찾아 정문으로 돌아가세요</div></div><div class="counter">환자 기록 <b id="records">0 / 3</b></div></div>
+    <div id="status"></div><div id="prompt"></div><div id="sound">SOUND ON · HEADPHONES RECOMMENDED</div>
+  </div>
+  <section id="overlay">
+    <div class="panel">
+      <div class="eyebrow">새벽 1시 13분 · 폐쇄된 은성 병원</div>
+      <h1>야간 병동</h1><div class="subtitle">NIGHT WARD</div>
+      <p class="story">“엄마의 마지막 근무 기록이 아직 병원에 남아 있다.”<br>불이 꺼진 병동 어딘가에서, 오래전 퇴원하지 못한 환자가<br>당신의 발소리를 듣고 있다.</p>
+      <div class="controls"><span><kbd>WASD</kbd>이동</span><span><kbd>SHIFT</kbd>달리기</span><span><kbd>F</kbd>줍기 / 숨기</span></div>
+      <button id="start">병원에 들어가기</button>
+      <div class="fine">옷장에 숨으면 시야가 좁아집니다. 달리면 더 잘 들킵니다.</div>
+    </div>
+  </section>
+  <section id="jumpscare"><div id="face"><i class="eye left"></i><i class="eye right"></i><i class="mouth"></i><i class="blood-mark"></i><i class="blood-mark second"></i></div><div id="caught-text">차가운 손이 당신을 붙잡았다.</div></section>
+</main>
+<script>
+(()=>{
+'use strict';
+const canvas=document.getElementById('screen'),ctx=canvas.getContext('2d');
+const game=document.getElementById('game'),vignette=document.getElementById('vignette'),prompt=document.getElementById('prompt'),status=document.getElementById('status');
+const TILE=48,COLS=30,ROWS=22,W=COLS*TILE,H=ROWS*TILE;
+const map=Array.from({length:ROWS},()=>Array(COLS).fill('#'));
+const carve=(x1,y1,x2,y2)=>{for(let y=y1;y<=y2;y++)for(let x=x1;x<=x2;x++)map[y][x]='.'};
+// Room interiors and the connecting ward corridors.
+carve(2,2,9,6);carve(18,2,26,6);carve(2,13,9,19);carve(18,13,26,19);carve(12,15,15,19);
+carve(4,8,25,10);carve(14,11,14,14);
+[[5,7],[22,7],[5,11],[22,11],[14,14]].forEach(([x,y])=>map[y][x]='.');
+const props=[
+ {x:7.3,y:4.2,type:'closet',used:false},{x:21.5,y:4.1,type:'closet',used:false},
+ {x:4.7,y:16.5,type:'closet',used:false},{x:24,y:16.4,type:'closet',used:false},
+ {x:7.3,y:4.8,type:'record',id:0},{x:23.8,y:4.5,type:'record',id:1},
+ {x:5.2,y:17.4,type:'record',id:2},
+ {x:2.7,y:4.4,type:'exit'}
+];
+let player={x:5.2*TILE,y:4.2*TILE,r:10,speed:138,hidden:false,closet:null};
+let ghost={x:14*TILE,y:9*TILE,r:14,speed:74,alert:false,lastSeen:{x:player.x,y:player.y},path:[],pathAt:0,seenTimer:0};
+let keys={},collected=new Set(),gameStarted=false,dead=false,won=false,shake=0,flash=0,last=0,ambient=null,audioCtx=null,lastMessage=0;
+const START_X=player.x,START_Y=player.y;
+function resize(){const rect=game.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,2);canvas.width=Math.floor(rect.width*dpr);canvas.height=Math.floor(rect.height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0)}
+window.addEventListener('resize',resize);resize();
+const wall=(x,y)=>x<0||y<0||x>=COLS||y>=ROWS||map[y][x]==='#';
+function blocked(x,y,r){for(const [dx,dy] of [[-r,-r],[r,-r],[-r,r],[r,r]])if(wall(Math.floor((x+dx)/TILE),Math.floor((y+dy)/TILE)))return true;return false}
+function lineOfSight(x1,y1,x2,y2){let n=Math.ceil(Math.hypot(x2-x1,y2-y1)/12);for(let i=1;i<n;i++){let t=i/n;if(wall(Math.floor((x1+(x2-x1)*t)/TILE),Math.floor((y1+(y2-y1)*t)/TILE)))return false}return true}
+function startAudio(){
+ try{audioCtx=new (window.AudioContext||window.webkitAudioContext)();const master=audioCtx.createGain();master.gain.value=.18;master.connect(audioCtx.destination);
+  const osc=audioCtx.createOscillator(),gain=audioCtx.createGain(),filter=audioCtx.createBiquadFilter();osc.type='sine';osc.frequency.value=47;filter.type='lowpass';filter.frequency.value=170;gain.gain.value=.22;osc.connect(filter);filter.connect(gain);gain.connect(master);osc.start();
+  const drone=audioCtx.createOscillator(),dg=audioCtx.createGain();drone.type='triangle';drone.frequency.value=72;dg.gain.value=.025;drone.connect(dg);dg.connect(master);drone.start();
+  const lfo=audioCtx.createOscillator(),lg=audioCtx.createGain();lfo.frequency.value=.13;lg.gain.value=16;lfo.connect(lg);lg.connect(drone.frequency);lfo.start();
+  ambient={master,osc,gain,drone,dg,filter,alert:false};
+  // Soft, irregular hospital-room tone.
+  setInterval(()=>{if(!audioCtx||audioCtx.state==='closed')return;const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type='sine';o.frequency.value=740+Math.random()*800;g.gain.setValueAtTime(.0001,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(.012,audioCtx.currentTime+.04);g.gain.exponentialRampToValueAtTime(.0001,audioCtx.currentTime+.7);o.connect(g);g.connect(master);o.start();o.stop(audioCtx.currentTime+.72)},3700);
+ }catch(e){console.warn('Audio could not be started:',e)}
+}
+function tone(freq,duration,type='sine',volume=.1){if(!audioCtx)return;const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type=type;o.frequency.setValueAtTime(freq,audioCtx.currentTime);g.gain.setValueAtTime(volume,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+duration);o.connect(g);g.connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+duration)}
+function setAlert(value){if(ghost.alert===value)return;ghost.alert=value;if(ambient&&audioCtx){const t=audioCtx.currentTime;ambient.drone.frequency.cancelScheduledValues(t);ambient.drone.frequency.setTargetAtTime(value?110:72,t,.5);ambient.dg.gain.setTargetAtTime(value?.075:.025,t,.4);ambient.filter.frequency.setTargetAtTime(value?360:170,t,.5);ambient.master.gain.setTargetAtTime(value?.25:.18,t,.6)}vignette.classList.toggle('chase',value)}
+function announce(text,ms=2000){status.textContent=text;status.classList.add('show');lastMessage=performance.now()+ms;setTimeout(()=>{if(performance.now()>=lastMessage)status.classList.remove('show')},ms+20)}
+function nearestProp(){let best=null,dist=Infinity;for(const p of props){if(p.type==='record'&&collected.has(p.id))continue;if(p.type==='closet'&&p.used)continue;const d=Math.hypot(player.x-(p.x*TILE),player.y-(p.y*TILE));if(d<dist){dist=d;best=p}}return dist<TILE*1.35?best:null}
+function interact(){if(player.hidden){player.hidden=false;player.closet=null;vignette.classList.remove('hidden-view');announce('옷장에서 빠져나왔다.');return}const p=nearestProp();if(!p)return;if(p.type==='record'){collected.add(p.id);document.getElementById('records').textContent=`${collected.size} / 3`;tone(670,.14,'sine',.09);setTimeout(()=>tone(910,.25,'sine',.06),90);announce('젖은 환자 기록을 챙겼다.');if(collected.size===3){document.getElementById('objective').textContent='정문으로 돌아가세요';announce('세 기록을 모두 찾았다. 정문으로 돌아가자.',3000)}}
+ else if(p.type==='closet'){player.hidden=true;player.closet=p;player.x=p.x*TILE;player.y=p.y*TILE;vignette.classList.add('hidden-view');announce('숨을 죽인다… F를 눌러 옷장에서 나오기');tone(160,.35,'triangle',.04)}
+ else if(p.type==='exit'){if(collected.size<3)announce('기록이 부족하다. 병원 안을 더 찾아보자.');else{won=true;gameStarted=false;setAlert(false);showEnd(true)}}
+}
+function showEnd(success){const overlay=document.getElementById('overlay');overlay.classList.remove('gone');overlay.innerHTML=`<div class="panel"><div class="eyebrow">${success?'새벽 1시 47분':'새벽 1시 13분'}</div><h1>${success?'탈출':'기록의 마지막 페이지'}</h1><p class="story">${success?'정문을 빠져나오자 병원 뒤편에서 호출 벨이 한 번 울렸다.<br>엄마의 기록 마지막 줄엔 당신의 이름이 적혀 있었다.':'눈을 떴을 때, 당신은 다시 병원 정문에 서 있었다.<br>이번엔 병원 안에서 누군가 당신을 부른다.'}</p><button id="restart">다시 시작</button></div>`;document.getElementById('restart').onclick=()=>location.reload()}
+function input(dt){if(dead||won)return;const dx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),dy=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0);
+ if(player.hidden)return;
+ if(dx||dy){const len=Math.hypot(dx,dy),run=keys.shift,spd=player.speed*(run?1.7:1),mx=dx/len*spd*dt,my=dy/len*spd*dt;
+ if(!blocked(player.x+mx,player.y,player.r))player.x+=mx;if(!blocked(player.x,player.y+my,player.r))player.y+=my;
+ if(run&&ghost.alert===false&&Math.hypot(player.x-ghost.x,player.y-ghost.y)<TILE*7)announce('발소리가 병동에 울려 퍼진다.',700)}
+}
+function ghostAI(dt,now){if(dead||won)return;const distance=Math.hypot(player.x-ghost.x,player.y-ghost.y),sees=!player.hidden&&distance<TILE*8&&lineOfSight(ghost.x,ghost.y,player.x,player.y);
+ if(sees){ghost.lastSeen={x:player.x,y:player.y};ghost.seenTimer=3.5;setAlert(true)}else if(ghost.seenTimer>0){ghost.seenTimer-=dt}else{setAlert(false)}
+ let target=(sees||ghost.seenTimer>0)?ghost.lastSeen:{x:ghost.x,y:ghost.y};
+ if(!player.hidden&&keys.shift&&distance<TILE*11){ghost.lastSeen={x:player.x,y:player.y};ghost.seenTimer=2;target=ghost.lastSeen;setAlert(true)}
+ if(now>ghost.pathAt){ghost.path=findPath(Math.floor(ghost.x/TILE),Math.floor(ghost.y/TILE),Math.floor(target.x/TILE),Math.floor(target.y/TILE));ghost.pathAt=now+350}
+ let tx=target.x,ty=target.y;if(ghost.path.length>1){let n=ghost.path[1];tx=(n.x+.5)*TILE;ty=(n.y+.5)*TILE}
+ let vx=tx-ghost.x,vy=ty-ghost.y,len=Math.hypot(vx,vy);if(len>3){let speed=ghost.speed*(ghost.alert?1.45:1);let ax=vx/len*speed*dt,ay=vy/len*speed*dt;if(!blocked(ghost.x+ax,ghost.y,ghost.r))ghost.x+=ax;if(!blocked(ghost.x,ghost.y+ay,ghost.r))ghost.y+=ay}
+ if(!player.hidden&&distance<TILE*.55)catchPlayer();
+}
+function findPath(sx,sy,ex,ey){const q=[{x:sx,y:sy}],seen=new Map([[`${sx},${sy}`,null]]);let end=null;for(let i=0;i<1800&&q.length;i++){const c=q.shift();if(c.x===ex&&c.y===ey){end=c;break}for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const x=c.x+dx,y=c.y+dy,k=`${x},${y}`;if(!wall(x,y)&&!seen.has(k)){seen.set(k,c);q.push({x,y})}}}if(!end)return[];const path=[];for(let c=end;c;c=seen.get(`${c.x},${c.y}`))path.push(c);return path.reverse()}
+function catchPlayer(){dead=true;game.classList.add('shaking');setAlert(true);tone(48,1.4,'sawtooth',.3);setTimeout(()=>{game.classList.remove('shaking');document.getElementById('jumpscare').classList.add('active')},240);setTimeout(()=>showEnd(false),2600)}
+function roundRect(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r)}
+function drawWorld(){const rect=game.getBoundingClientRect(),vw=rect.width,vh=rect.height,dpr=Math.min(window.devicePixelRatio||1,2);ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,vw,vh);
+ let camX=Math.max(0,Math.min(W-vw,player.x-vw/2)),camY=Math.max(0,Math.min(H-vh,player.y-vh/2));if(W<vw)camX=(W-vw)/2;if(H<vh)camY=(H-vh)/2;
+ ctx.save();ctx.translate(-camX,-camY);
+ for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){const px=x*TILE,py=y*TILE;if(map[y][x]==='#'){ctx.fillStyle='#242a29';ctx.fillRect(px,py,TILE,TILE);ctx.fillStyle='#303634';ctx.fillRect(px+2,py+2,TILE-4,TILE-5);ctx.fillStyle='#191e1e';ctx.fillRect(px,py+TILE-5,TILE,5);if((x*7+y*13)%5===0){ctx.strokeStyle='#59605a30';ctx.beginPath();ctx.moveTo(px+9,py+12);ctx.lineTo(px+20,py+15);ctx.stroke()}}else{ctx.fillStyle=((x+y)%2?'#353b38':'#323835');ctx.fillRect(px,py,TILE,TILE);ctx.strokeStyle='#222826';ctx.lineWidth=1;ctx.strokeRect(px+.5,py+.5,TILE-1,TILE-1);if((x*3+y*11)%13===0){ctx.fillStyle='#6b625222';ctx.fillRect(px+9,py+11,3,2)}}}
+ // Room labels and scattered medical clutter.
+ ctx.font='10px "Noto Sans KR"';ctx.fillStyle='#c9c4b333';ctx.fillText('소아 병동',3*TILE,2.4*TILE);ctx.fillText('진료실 03',19*TILE,2.4*TILE);ctx.fillText('입원실',3*TILE,13.4*TILE);ctx.fillText('폐쇄 병동',19*TILE,13.4*TILE);ctx.fillText('수술실',12*TILE,15.4*TILE);
+ for(const [x,y] of [[3.3,4.2],[8.7,5.4],[19.1,5.7],[25.4,3.8],[3.3,18],[8.5,14.2],[19.2,18.3],[25,14.5],[12.1,9.3],[17.5,9.4]]){ctx.fillStyle='#202523';roundRect(x*TILE,y*TILE,25,17,3);ctx.fill();ctx.fillStyle='#545b55';ctx.fillRect(x*TILE+3,y*TILE+2,19,3)}
+ for(const p of props){if(p.type==='record'&&collected.has(p.id))continue;let x=p.x*TILE,y=p.y*TILE;if(p.type==='closet'){ctx.fillStyle='#463d35';roundRect(x-16,y-18,32,36,3);ctx.fill();ctx.strokeStyle='#85715b';ctx.lineWidth=2;ctx.strokeRect(x-14,y-16,28,32);ctx.beginPath();ctx.moveTo(x,y-15);ctx.lineTo(x,y+15);ctx.stroke();ctx.fillStyle='#c4ab70';ctx.fillRect(x-3,y-2,2,4);ctx.fillRect(x+2,y-2,2,4)}
+ else if(p.type==='record'){ctx.save();ctx.translate(x,y);ctx.rotate(-.08);ctx.fillStyle='#c8c0a7';ctx.fillRect(-10,-8,20,16);ctx.fillStyle='#716c60';ctx.fillRect(-6,-4,12,1);ctx.fillRect(-6,0,9,1);ctx.fillStyle='#842e2c';ctx.beginPath();ctx.arc(4,3,3,0,Math.PI*2);ctx.fill();ctx.restore();ctx.fillStyle='#e7d19c';ctx.beginPath();ctx.arc(x,y,16,0,Math.PI*2);ctx.fillStyle='#e7d19c22';ctx.fill()}
+ else{ctx.fillStyle='#b8aa7b';ctx.fillRect(x-17,y-13,34,26);ctx.strokeStyle='#e1d19a';ctx.strokeRect(x-17,y-13,34,26);ctx.fillStyle='#232522';ctx.fillRect(x-11,y-7,22,14);ctx.fillStyle='#c8b98a';ctx.fillText('EXIT',x-11,y+3)}}
+ // The ghost's limbs hang at wrong angles, split by dark, bloodied gaps.
+ let gx=ghost.x,gy=ghost.y;ctx.save();ctx.globalAlpha=.82;ctx.shadowColor=ghost.alert?'#d00000':'#9da9a0';ctx.shadowBlur=ghost.alert?32:22;
+ const skin=ghost.alert?'#a99a95':'#adb8b0';
+ ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=skin;ctx.lineWidth=7;
+ ctx.beginPath();ctx.moveTo(gx-9,gy-1);ctx.lineTo(gx-18,gy+6);ctx.lineTo(gx-22,gy+17);ctx.stroke();
+ ctx.beginPath();ctx.moveTo(gx+9,gy-1);ctx.lineTo(gx+17,gy+3);ctx.lineTo(gx+22,gy+14);ctx.stroke();
+ ctx.fillStyle=skin;ctx.beginPath();ctx.ellipse(gx-23,gy+20,4,7,-.3,0,Math.PI*2);ctx.ellipse(gx+23,gy+17,4,7,.35,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#610d0e';ctx.beginPath();ctx.ellipse(gx-20,gy+10,3.3,2,0,0,Math.PI*2);ctx.ellipse(gx+19,gy+8,3,2,0,0,Math.PI*2);ctx.fill();
+ ctx.strokeStyle='#7d1112';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(gx-20,gy+10);ctx.lineTo(gx-21,gy+16);ctx.moveTo(gx+19,gy+8);ctx.lineTo(gx+20,gy+13);ctx.stroke();
+ ctx.fillStyle=skin;ctx.beginPath();ctx.ellipse(gx,gy-5,14,18,-.08,Math.PI,0);ctx.lineTo(gx+14,gy+13);ctx.lineTo(gx+7,gy+10);ctx.lineTo(gx+2,gy+18);ctx.lineTo(gx-3,gy+12);ctx.lineTo(gx-10,gy+17);ctx.lineTo(gx-14,gy+11);ctx.closePath();ctx.fill();
+ ctx.strokeStyle='#780f10';ctx.lineWidth=2.5;ctx.beginPath();ctx.moveTo(gx-5,gy+1);ctx.lineTo(gx+1,gy+6);ctx.lineTo(gx-2,gy+10);ctx.moveTo(gx+6,gy+4);ctx.lineTo(gx+3,gy+11);ctx.stroke();
+ ctx.fillStyle='#851113';ctx.beginPath();ctx.arc(gx+1,gy+12,2.3,0,Math.PI*2);ctx.fill();ctx.fillRect(gx,gy+13,2,7);
+ ctx.fillStyle='#121111';ctx.beginPath();ctx.ellipse(gx-5,gy-7,2.5,4,0,0,Math.PI*2);ctx.ellipse(gx+5,gy-7,2.5,4,0,0,Math.PI*2);ctx.fill();if(ghost.alert){ctx.fillStyle='#8c1010';ctx.beginPath();ctx.arc(gx-5,gy-7,1.3,0,7);ctx.arc(gx+5,gy-7,1.3,0,7);ctx.fill()}ctx.restore();
+ // Player.
+ if(!player.hidden){ctx.fillStyle='#12151599';ctx.beginPath();ctx.ellipse(player.x,player.y+8,12,7,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#78877e';ctx.beginPath();ctx.arc(player.x,player.y,10,0,Math.PI*2);ctx.fill();ctx.fillStyle='#d2cbb8';ctx.beginPath();ctx.arc(player.x,player.y-3,5,0,Math.PI*2);ctx.fill();ctx.fillStyle='#d2b579';ctx.fillRect(player.x-1,player.y-7,2,2)}
+ ctx.restore();
+ // A soft radial darkness leaves the nearby ward visible.
+ const px=player.x-camX,py=player.y-camY;
+ const radius=player.hidden?145:ghost.alert?340:410;
+ const shade=ctx.createRadialGradient(px,py,player.hidden?8:28,px,py,radius);
+ shade.addColorStop(0,'rgba(0,0,0,0)');shade.addColorStop(.48,`rgba(0,0,0,${player.hidden ? .42 : .43})`);shade.addColorStop(1,'rgba(0,0,0,.97)');
+ ctx.fillStyle=shade;ctx.fillRect(0,0,vw,vh);
+ if(ghost.alert&&!player.hidden){ctx.save();ctx.globalAlpha=.05+Math.random()*.05;ctx.fillStyle='#af1b1b';ctx.fillRect(0,0,vw,vh);ctx.restore()}
+}
+function updatePrompt(){const p=player.hidden?{type:'hidden'}:nearestProp();if(player.hidden){prompt.innerHTML='<kbd>F</kbd> 옷장에서 나오기';prompt.classList.add('show');return}if(!p){prompt.classList.remove('show');return}let text=p.type==='closet'?'옷장에 숨기':p.type==='record'?'환자 기록 줍기':'정문';prompt.innerHTML=`<kbd>F</kbd> ${text}`;prompt.classList.add('show')}
+function frame(now){const dt=Math.min(.04,(now-last)/1000||0);last=now;if(gameStarted&&!dead&&!won){input(dt);ghostAI(dt,now);updatePrompt();if(ghost.alert&&!player.hidden){shake=Math.min(1,shake+dt*1.8)}else shake=Math.max(0,shake-dt*2);game.style.transform=shake>.3&&Math.random()<.25?`translate(${(Math.random()-.5)*shake*5}px,${(Math.random()-.5)*shake*5}px)`:''}drawWorld();requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+window.addEventListener('keydown',e=>{const key=e.key.toLowerCase();if(['w','a','s','d',' ','arrowup','arrowdown','arrowleft','arrowright'].includes(key))e.preventDefault();keys[key]=true;if(key==='f'&&!e.repeat&&gameStarted&&!dead)interact()});
+window.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+document.getElementById('start').onclick=()=>{startAudio();gameStarted=true;document.getElementById('overlay').classList.add('gone');announce('엄마의 야간 근무 기록을 찾아야 한다.',3000);tone(220,.6,'sine',.03)};
+})();
+</script>
+</body>
+</html>
